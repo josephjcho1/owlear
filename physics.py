@@ -95,11 +95,3 @@ def cues(left, right):
     ild = 10 * np.log10(right_energy / left_energy)
 
     return np.array([itd, ild])
-
-
-
-
-if __name__ == "__main__":
-
-    for az, el in [(90, 0), (-90, 0), (0, 0), (45, 0), (0, 60), (0, -60)]:
-        print(az, el, cues(*hear(az, el)))
