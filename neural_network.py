@@ -67,7 +67,6 @@ def unscale_outputs(scaled_y):
     y = scaled_y * LABEL_SCALE
     return y
 
-
 def init_params(n_input, n_hidden, n_output, seed):
 #creates the weights and biases of the neural network
     np.random.seed(seed)
@@ -196,13 +195,3 @@ def plot_training(loss_history, val_loss_history):
 def save_brain(file_path, params, mean, std):
 #saves the trained weights/mean/std
     np.savez(file_path, w1=params["w1"], b1=params["b1"], w2=params["w2"], b2=params["b2"], mean=mean, std=std)
-
-
-
-
-
-
-
-
-if __name__ == "__main__":
-    a

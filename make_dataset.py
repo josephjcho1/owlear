@@ -21,9 +21,3 @@ def make_dataset(n):
     y = np.column_stack([az, el])
 
     return x, y
-
-if __name__ == "__main__":
-    np.random.seed(1)
-    x, y = make_dataset(2500)
-    data = np.column_stack([x, y])
-    np.savetxt("owl_data.csv", data, delimiter=",", header="itd_us,ild_db,az_deg,el_deg", comments="", fmt="%.4f")
