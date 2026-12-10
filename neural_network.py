@@ -8,6 +8,10 @@ INPUT_COLS = ["itd_us", "ild_db"]
 OUTPUT_COLS = ["az_deg", "el_deg"]
 LABEL_SCALE = np.array([90, 60])
 
+N_HIDDEN = 16 #how many neurons in hidden layer
+LEARNING_RATE = 0.3
+NUM_ITERATIONS = 5000
+
 def load_dataset(file_path, shuffle, seed):
 #loads dataset from csv file and optionally shuffles the data
     df = pd.read_csv(file_path)
@@ -48,7 +52,7 @@ def fit_scaler(x_train):
     return mean, std
 
 def apply_scaler(x, mean, std):
-#scales data using the mean and std found in get_scaler
+#scales data using the mean and std found in fit_scaler
     
     return (x - mean) / std
 
@@ -63,42 +67,142 @@ def unscale_outputs(scaled_y):
     y = scaled_y * LABEL_SCALE
     return y
 
+
+def init_params(n_input, n_hidden, n_output, seed):
+#creates the weights and biases of the neural network
+    np.random.seed(seed)
+
+    w1 = np.random.randn(n_input, n_hidden) * np.sqrt(1 / n_input) #weights between input and hidden layer
+    b1 = np.zeros(n_hidden) #biases between input and hidden layer
+    w2 = np.random.randn(n_hidden, n_output) * np.sqrt(1 / n_hidden) #weights between hidden and output layer
+    b2 = np.zeros(n_output) #biases between hidden and output layer
+
+    params = {
+        "w1": w1,
+        "b1": b1,
+        "w2": w2,
+        "b2": b2
+    }
+
+    return params
+
+def forward(x, params):
+#passes inputs through hidden layer and returns predictions
+    w1 = params["w1"]
+    b1 = params["b1"]
+    w2 = params["w2"]
+    b2 = params["b2"]
+
+    z1 = x @ w1 + b1 #basically z = x * w + b but all 16 neurons done at once
+    a1 = np.tanh(z1)
+    y_hat = a1 @ w2 + b2
+
+    return y_hat, a1
+
+def compute_loss(y_hat, y):
+#gets the loss through mean of (prediction - true answer)^2 which is mean squared error
+    loss = np.mean((y_hat - y) ** 2)
+
+    return loss
+
+def compute_loss_and_grads(x, y, params):
+#runs forward pass and measures the loss and computes every gradient
+    w1 = params["w1"]
+    b1 = params["b1"]
+    w2 = params["w2"]
+    b2 = params["b2"]
+
+    y_hat, a1 = forward(x, params)
+    loss = compute_loss(y_hat, y)
+    dY = 2 * (y_hat - y) / y.size #derivative of mean squared error
+    dW2 = a1.T @ dY 
+    db2 = dY.sum(axis=0)
+    dA1 = dY @ w2.T
+    dZ1 = dA1 * (1 - a1 ** 2)
+    dW1 = x.T @ dZ1
+    db1 = dZ1.sum(axis=0)
+
+    grads = {
+        "w1" : dW1,
+        "w2" : dW2,
+        "b1" : db1,
+        "b2" : db2
+    }
+
+    return loss, grads
+
+def gradient_check(x, y, params, eps = 1e-5):
+#change weight tiny bit to verify gradient found by backpropagation
+    _, grads = compute_loss_and_grads(x, y, params)
+    max_rel_error = 0
+
+    for key in params:
+        for index in np.ndindex(params[key].shape):
+            original = params[key][index]
+            params[key][index] = original + eps
+            probs, _ = forward(x, params)
+            loss_plus = compute_loss(probs, y)
+
+            params[key][index] = original - eps
+            probs, _ = forward(x, params)
+            loss_minus = compute_loss(probs, y)
+
+            params[key][index] = original
+            numerical = (loss_plus - loss_minus) / (2 * eps)
+            analytic = grads[key][index]
+
+            rel_error = abs(analytic - numerical) / max(abs(analytic) + abs(numerical), 1e-12)
+
+            if rel_error > max_rel_error:
+                max_rel_error = rel_error
+
+    return max_rel_error #biggest error found
+
+def train_network(x_train, y_train, x_val, y_val, params, learning_rate, num_iterations):
+#trains neural network and records progress
+    loss_history = []
+    val_loss_history = []
+
+    for i in range(num_iterations):
+        loss, grads = compute_loss_and_grads(x_train, y_train, params)
+        for key in params:
+            params[key] = params[key] - learning_rate * grads[key]
+
+        val_prediction, _ = forward(x_val, params)
+        val_loss = compute_loss(val_prediction, y_val)
+
+        loss_history.append(loss)
+        val_loss_history.append(val_loss)
+
+        if i % 500 == 0:
+            print(f"Iteration {i}, Train Loss: {loss:.4f}, Val Loss: {val_loss:.4f}")
+
+    return params, loss_history, val_loss_history
+
+def plot_training(loss_history, val_loss_history):
+#plots the learning curve
+    iterations = range(len(loss_history))
+    fig, ax = plt.subplots()
+    ax.plot(iterations, loss_history, label="Training Loss", color="red")
+    ax.plot(iterations, val_loss_history, label="Validation Loss", color="blue")
+    ax.set_title("Training Progress")
+    ax.set_xlabel("Iteration")
+    ax.set_ylabel("Loss")
+    ax.set_yscale("log") #loss decreases in orders of magnitudes so log scale is used to better visualize that
+    ax.legend()
+    ax.grid(True)
+    plt.savefig("training_progress.png")
+    
+def save_brain(file_path, params, mean, std):
+#saves the trained weights/mean/std
+    np.savez(file_path, w1=params["w1"], b1=params["b1"], w2=params["w2"], b2=params["b2"], mean=mean, std=std)
+
+
+
+
+
+
+
+
 if __name__ == "__main__":
-
-    X, Y = load_dataset("owl_data.csv", shuffle=True, seed=42)
-
-    X_train, Y_train, X_val, Y_val, X_test, Y_test = train_val_test_split(X, Y)
-
-    mean, std = fit_scaler(X_train)
-
-    X_train_scaled = apply_scaler(X_train, mean, std)
-    X_val_scaled = apply_scaler(X_val, mean, std)
-    X_test_scaled = apply_scaler(X_test, mean, std)
-
-    Y_train_scaled = scale_outputs(Y_train)
-    Y_val_scaled = scale_outputs(Y_val)
-    Y_test_scaled = scale_outputs(Y_test)
-
-    print("Sizes:")
-    print(len(X_train), len(X_val), len(X_test))
-
-    print("\nMean:")
-    print(mean)
-
-    print("\nStd:")
-    print(std)
-
-    print("\nScaled X_train means:")
-    print(X_train_scaled.mean(axis=0))
-
-    print("\nScaled X_train std:")
-    print(X_train_scaled.std(axis=0))
-
-    print("\nScaled Y_train min:")
-    print(Y_train_scaled.min(axis=0))
-
-    print("\nScaled Y_train max:")
-    print(Y_train_scaled.max(axis=0))
-
-    print("\nUnscale check:")
-    print(np.max(np.abs(unscale_outputs(Y_train_scaled) - Y_train)))
+    a
